@@ -1,5 +1,5 @@
 # Vertiv Geist IMD3, firmware 6.3.0. Values are the locked fixture in
-# fixtures/testdata/pdu/geist-imd3/. sysObjectID is i03 (.21239.42.1.53).
+# fixtures/pdu/geist-imd3/. sysObjectID is i03 (.21239.42.1.53).
 # Breaker and line tables are empty on this unit.
 --- walking 1.3.6.1.2.1.1 ---
   .1.0 =

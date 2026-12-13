@@ -31,7 +31,7 @@ Listens on `127.0.0.1`.
 `-export` writes `inventory.raw.prom` and `telemetry.raw.prom` for each device and exits. From this directory, mibpool's `fixtures` submodule is `../fixtures`:
 
 ```bash
-go run . -export ../fixtures/testdata/pdu
+go run . -export ../fixtures/pdu
 ```
 
 ## Simulator mode
