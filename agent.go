@@ -1,7 +1,9 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Asama Inc.
+
 package main
 
 import (
-	"fmt"
 	"net"
 
 	"github.com/gosnmp/gosnmp"
@@ -17,10 +19,6 @@ const (
 
 // resolver picks the store for a request's community; false drops the request.
 type resolver func(community string) (*store, bool)
-
-func listen(addr, community string, s *store) (*net.UDPConn, error) {
-	return listenResolver(addr, func(c string) (*store, bool) { return s, c == community })
-}
 
 func listenResolver(addr string, r resolver) (*net.UDPConn, error) {
 	udp, err := net.ResolveUDPAddr("udp", addr)
@@ -150,33 +148,4 @@ func bulk(s *store, oids []string, nonRepeaters, maxRep int) []gosnmp.SnmpPDU {
 		}
 	}
 	return out
-}
-
-func pduInt(p gosnmp.SnmpPDU) (int64, bool) {
-	switch v := p.Value.(type) {
-	case int:
-		return int64(v), true
-	case int64:
-		return v, true
-	case uint:
-		return int64(v), true
-	case uint32:
-		return int64(v), true
-	case uint64:
-		return int64(v), true
-	default:
-		return 0, false
-	}
-}
-
-func mustGetInt(s *store, oid string) (int64, error) {
-	p, ok := s.get(oid)
-	if !ok {
-		return 0, fmt.Errorf("missing %s", oid)
-	}
-	n, ok := pduInt(p)
-	if !ok {
-		return 0, fmt.Errorf("%s is %T", oid, p.Value)
-	}
-	return n, nil
 }

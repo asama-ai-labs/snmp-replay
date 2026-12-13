@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Asama Inc.
+
 package main
 
 import (
@@ -11,7 +14,7 @@ import (
 )
 
 // recordingExts are the files a data directory serves: snmpsim recordings
-// and snmpwalk transcripts in the walks/ format.
+// and snmpwalk output saved as text.
 var recordingExts = []string{snmprecExt, ".walk", ".txt"}
 
 // corpus is a directory of recordings, each named by its path relative to
@@ -31,7 +34,7 @@ type recording struct {
 
 func (r *recording) load() (*store, error) {
 	r.once.Do(func() {
-		vals, err := loadWalkFiles([]string{r.path})
+		vals, err := loadRecording(r.path)
 		if err != nil {
 			r.err = err
 			return
@@ -41,8 +44,18 @@ func (r *recording) load() (*store, error) {
 	return r.st, r.err
 }
 
+// openCorpus indexes path: a directory of recordings, or one recording file.
 func openCorpus(dir string) (*corpus, error) {
 	c := &corpus{recs: map[string]*recording{}}
+	if fi, err := os.Stat(dir); err != nil {
+		return nil, err
+	} else if !fi.IsDir() {
+		ext := filepath.Ext(dir)
+		name := strings.TrimSuffix(filepath.Base(dir), ext)
+		c.recs[name] = &recording{path: dir}
+		c.names = []string{name}
+		return c, nil
+	}
 	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err

@@ -1,0 +1,6 @@
+iso.3.6.1.2.1.1.1.0 = STRING: Example OS 1.0
+iso.3.6.1.2.1.1.2.0 = OID: iso.3.6.1.4.1.99999.1
+iso.3.6.1.2.1.1.7.0 = INTEGER: 72
+SNMPv2-MIB::sysName.0 = STRING: symbolic-names-are-skipped
+iso.3.6.1.2.1.2.1.0 = INTEGER: 1
+No more variables left in this MIB View (It is past the end of the MIB tree)

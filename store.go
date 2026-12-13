@@ -1,18 +1,16 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Asama Inc.
+
 package main
 
 import (
-	"errors"
 	"fmt"
-	"math"
-	"os"
 	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/gosnmp/gosnmp"
 )
-
-var errBelowInt32 = errors.New("integer below int32 range")
 
 type binding struct {
 	parts []int
@@ -27,10 +25,6 @@ func newStore(vals []rawValue) (*store, error) {
 	s := &store{}
 	for _, v := range vals {
 		b, err := toBinding(v)
-		if errors.Is(err, errBelowInt32) {
-			fmt.Fprintf(os.Stderr, "warning: skip %s: integer %d below int32 range\n", v.oid, v.num)
-			continue
-		}
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", v.oid, err)
 		}
@@ -50,19 +44,6 @@ func toBinding(v rawValue) (binding, error) {
 	name := formatOID(parts)
 	pdu := gosnmp.SnmpPDU{Name: name}
 	switch v.kind {
-	case kindInt:
-		switch {
-		case v.num < math.MinInt32:
-			return binding{}, errBelowInt32
-		case v.num > math.MaxUint32:
-			return binding{}, fmt.Errorf("integer %d out of range", v.num)
-		case v.num > math.MaxInt32:
-			pdu.Type = gosnmp.Gauge32
-			pdu.Value = uint32(v.num)
-		default:
-			pdu.Type = gosnmp.Integer
-			pdu.Value = int(v.num)
-		}
 	case kindBytes:
 		pdu.Type = gosnmp.OctetString
 		pdu.Value = v.bytes

@@ -1,3 +1,9 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Asama Inc.
+
+// Command snmp-replay is a read-only SNMPv2c agent that answers from recorded
+// data: snmpwalk output or snmpsim (.snmprec) recordings. It does not care
+// what device the recording came from.
 package main
 
 import (
@@ -6,56 +12,43 @@ import (
 	"io"
 	"net"
 	"os"
-	"path/filepath"
 )
 
 func main() {
-	mibs := flag.String("mibs", "walks", "directory of walk transcripts")
-	export := flag.String("export", "", "write raw PDU fixtures here and exit")
-	community := flag.String("community", "public", "SNMPv2c community (PDU mode and -base-port)")
-	data := flag.String("data", "", "serve every recording (.snmprec, .walk, .txt) under this directory instead of the built-in PDUs")
-	addr := flag.String("listen", "127.0.0.1:1161", "with -data: address for all recordings; the community picks one (snmpsim convention)")
-	basePort := flag.Int("base-port", 0, "with -data: give each recording its own port from this one, community -community")
+	flag.Usage = func() {
+		fmt.Fprintf(os.Stderr, `usage: snmp-replay -data PATH [flags]
+
+PATH is a recording file or a directory of recordings (.snmprec, .walk, .txt).
+A directory is served on one port, where the community selects the recording
+by its path under PATH without the extension (as snmpsim does), or on one
+port per recording with -base-port.
+
+`)
+		flag.PrintDefaults()
+	}
+	data := flag.String("data", "", "recording file, or directory of recordings (.snmprec, .walk, .txt) (required)")
+	addr := flag.String("listen", "127.0.0.1:1161", "address to listen on; a directory is served on it with the community selecting the recording")
+	community := flag.String("community", "public", "community for a single file and for -base-port")
+	basePort := flag.Int("base-port", 0, "give each recording its own port from this one, community -community")
 	host := flag.String("host", "127.0.0.1", "with -base-port: listen host")
-	mapFile := flag.String("map", "", "with -data: write \"<port> <community>\" lines here")
+	mapFile := flag.String("map", "", `write "<port> <recording>" lines here`)
 	flag.Parse()
 
-	if *data != "" {
-		if err := serveData(*data, *addr, *host, *basePort, *community, *mapFile); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
-		select {}
+	if *data == "" || flag.NArg() > 0 {
+		flag.Usage()
+		os.Exit(2)
 	}
-
-	devs := devices(*mibs)
-	if *export != "" {
-		if err := exportAll(*export, devs); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
-		return
-	}
-	for _, d := range devs {
-		st, err := loadDevice(d)
-		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
-		conn, err := listen(fmt.Sprintf("0.0.0.0:%d", d.port), *community, st)
-		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
-		fmt.Printf("%s %s %d oids\n", d.name, conn.LocalAddr(), len(st.items))
+	if err := start(*data, *addr, *host, *basePort, *community, *mapFile); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
 	}
 	select {}
 }
 
-// serveData starts the simulator for a directory of recordings, either on one
-// address with community selection or on one port per recording.
-func serveData(dir, addr, host string, basePort int, community, mapFile string) error {
-	c, err := openCorpus(dir)
+// start starts the agent for a recording file or a directory of recordings,
+// either on one address or on one port per recording.
+func start(path, addr, host string, basePort int, community, mapFile string) error {
+	c, err := openCorpus(path)
 	if err != nil {
 		return err
 	}
@@ -68,12 +61,18 @@ func serveData(dir, addr, host string, basePort int, community, mapFile string) 
 		defer f.Close()
 		m = f
 	}
+	single := len(c.names) == 1 && c.recs[c.names[0]].path == path
 	if basePort <= 0 {
-		conn, err := listenResolver(addr, c.byCommunity)
+		r := resolver(c.byCommunity)
+		what := "community = recording name"
+		if single {
+			r, what = fixed(community, c.recs[c.names[0]]), "community "+community
+		}
+		conn, err := listenResolver(addr, r)
 		if err != nil {
 			return err
 		}
-		fmt.Printf("%s: %d recordings, community = recording name\n", conn.LocalAddr(), len(c.names))
+		fmt.Printf("%s: %d recording(s), %s\n", conn.LocalAddr(), len(c.names), what)
 		for _, n := range c.names {
 			fmt.Fprintf(m, "%d %s\n", conn.LocalAddr().(*net.UDPAddr).Port, n)
 		}
@@ -87,21 +86,6 @@ func serveData(dir, addr, host string, basePort int, community, mapFile string) 
 		}
 		fmt.Printf("%s %s\n", conn.LocalAddr(), n)
 		fmt.Fprintf(m, "%d %s\n", port, n)
-	}
-	return nil
-}
-
-func exportAll(dir string, devs []device) error {
-	for _, d := range devs {
-		st, err := loadDevice(d)
-		if err != nil {
-			return err
-		}
-		dest := filepath.Join(dir, d.dir)
-		if err := writeRaw(dest, d.cols, st); err != nil {
-			return err
-		}
-		fmt.Printf("wrote %s (%d oids)\n", dest, len(st.items))
 	}
 	return nil
 }

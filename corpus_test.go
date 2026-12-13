@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Asama Inc.
+
 package main
 
 import (
@@ -79,7 +82,7 @@ func TestCorpusCommunitySelection(t *testing.T) {
 	}
 	write("vendor_a.snmprec", sampleSnmprec)
 	write("sub/vendor_b.snmprec", "1.3.6.1.2.1.1.1.0|4|Device B\n")
-	write("walk_c.txt", "--- walking 1.3.6.1.2.1.1 ---\n  .1.0 = STR:12345\n")
+	write("walk_c.txt", ".1.3.6.1.2.1.1.1.0 = STRING: \"12345\"\n")
 	write("notes.md", "ignored")
 
 	c, err := openCorpus(dir)
@@ -131,5 +134,27 @@ func TestCorpusCommunitySelection(t *testing.T) {
 	// Unknown communities get no answer, like a real agent.
 	if _, err := client("nope").Get([]string{"1.3.6.1.2.1.1.1.0"}); err == nil {
 		t.Fatal("unknown community answered")
+	}
+}
+
+func TestSingleFileServedUnderCommunity(t *testing.T) {
+	c, err := openCorpus("testdata/example-host.walk")
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, err := listenResolver("127.0.0.1:0", fixed("public", c.recs[c.names[0]]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	h, port, _ := splitHostPort(conn.LocalAddr().String())
+	g := &gosnmp.GoSNMP{Target: h, Port: port, Community: "public", Version: gosnmp.Version2c, Timeout: 500 * time.Millisecond}
+	if err := g.Connect(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = g.Conn.Close() })
+	pkt, err := g.Get([]string{"1.3.6.1.2.1.1.5.0"})
+	if err != nil || string(pkt.Variables[0].Value.([]byte)) != "host-1" {
+		t.Fatalf("sysName: %v %v", pkt, err)
 	}
 }
